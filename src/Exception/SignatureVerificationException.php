@@ -19,6 +19,14 @@ final class SignatureVerificationException extends JwtException
         return new self('JWT signature verification failed: the computed signature does not match the token.');
     }
 
+    public static function algorithmNotSpecified(): self
+    {
+        return new self(
+            'No expected algorithm: pass it to verify() or bind it to the key. '
+            . 'The algorithm announced by the token itself is never trusted.'
+        );
+    }
+
     public static function algorithmMismatch(string $expected, string $actual): self
     {
         return new self(sprintf(

@@ -30,7 +30,7 @@ final class JwtTest extends TestCase
         $key = new Key('secret');
         $jwt = Jwt::encode(['sub' => '1'], $key, Algorithm::HS256);
 
-        $token = Jwt::verify($jwt, $key);
+        $token = Jwt::verify($jwt, $key, Algorithm::HS256);
 
         self::assertSame('1', $token->getClaim('sub'));
         self::assertSame(Algorithm::HS256, $token->getAlgorithm());
@@ -51,7 +51,7 @@ final class JwtTest extends TestCase
         $ed = Keys::ed25519();
         $jwt = Jwt::encode(['sub' => '1'], $ed['key'], Algorithm::EdDSA);
 
-        $token = Jwt::verify($jwt, $ed['key']);
+        $token = Jwt::verify($jwt, $ed['key'], Algorithm::EdDSA);
 
         self::assertSame('1', $token->getClaim('sub'));
     }
@@ -70,7 +70,7 @@ final class JwtTest extends TestCase
         $jwt = Jwt::encode(['sub' => '1'], new Key('secret'), Algorithm::HS256);
 
         $this->expectException(SignatureVerificationException::class);
-        Jwt::verify($jwt, new Key('wrong'));
+        Jwt::verify($jwt, new Key('wrong'), Algorithm::HS256);
     }
 
     public function testVerifyRejectsTamperedPayload(): void
@@ -80,7 +80,7 @@ final class JwtTest extends TestCase
         $forgedPayload = rtrim(strtr(base64_encode('{"sub":"admin"}'), '+/', '-_'), '=');
 
         $this->expectException(SignatureVerificationException::class);
-        Jwt::verify("$header.$forgedPayload.$signature", new Key('secret'));
+        Jwt::verify("$header.$forgedPayload.$signature", new Key('secret'), Algorithm::HS256);
     }
 
     public function testVerifyRejectsAlgorithmMismatch(): void
@@ -100,7 +100,7 @@ final class JwtTest extends TestCase
     public function testValidatorIntegration(): void
     {
         $jwt = Jwt::encode(['sub' => '1', 'exp' => time() + 3600], new Key('secret'), Algorithm::HS256);
-        $token = Jwt::verify($jwt, new Key('secret'));
+        $token = Jwt::verify($jwt, new Key('secret'), Algorithm::HS256);
 
         Jwt::validator()->requireExpiration()->requireSubject('1')->validate($token);
 
@@ -113,22 +113,31 @@ final class JwtTest extends TestCase
         Jwt::setEncoder(new Encoder(new SignerFactory()));
 
         $jwt = Jwt::encode(['sub' => '1'], new Key('secret'), Algorithm::HS256);
-        self::assertSame('1', Jwt::verify($jwt, new Key('secret'))->getClaim('sub'));
+        self::assertSame('1', Jwt::verify($jwt, new Key('secret'), Algorithm::HS256)->getClaim('sub'));
     }
 
     public function testPublicKeyCannotBeUsedAsHmacSecret(): void
     {
         // Algorithm confusion: the attacker signs an HS256 token with the (public) RSA key
-        // and hopes that a verifier holding that key will accept it.
+        // and hopes that a verifier holding that key will accept it. Without an expected
+        // algorithm the call is refused outright; a verifier wrongly expecting HS256 is
+        // still protected by the PEM check.
         $publicPem = Keys::rsa('rsa-1')['key']->material;
         $encode = static fn (string $data): string => rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
         $header = $encode((string) json_encode(['typ' => 'JWT', 'alg' => 'HS256']));
         $payload = $encode((string) json_encode(['sub' => 'admin']));
         $signature = $encode(hash_hmac('sha256', $header . '.' . $payload, $publicPem, true));
 
+        try {
+            Jwt::verify($header . '.' . $payload . '.' . $signature, new Key($publicPem), Algorithm::RS256);
+            self::fail('An HS256 token must not pass an RS256 verification.');
+        } catch (\G\Jwt\Exception\SignatureVerificationException $e) {
+            self::assertStringContainsString('Algorithm mismatch', $e->getMessage());
+        }
+
         $this->expectException(\G\Jwt\Exception\KeyException::class);
 
-        Jwt::verify($header . '.' . $payload . '.' . $signature, new Key($publicPem));
+        Jwt::verify($header . '.' . $payload . '.' . $signature, new Key($publicPem), Algorithm::HS256);
     }
 
     public function testAlgorithmBoundToTheKeyIsEnforced(): void
@@ -147,5 +156,15 @@ final class JwtTest extends TestCase
         $this->expectException(\G\Jwt\Exception\KeyException::class);
 
         Jwt::encode(['sub' => '1'], new Key(''), Algorithm::HS256);
+    }
+
+    public function testVerifyRequiresAnExpectedAlgorithm(): void
+    {
+        $jwt = Jwt::encode(['sub' => '1'], new Key('secret'), Algorithm::HS256);
+
+        $this->expectException(\G\Jwt\Exception\SignatureVerificationException::class);
+        $this->expectExceptionMessage('No expected algorithm');
+
+        Jwt::verify($jwt, new Key('secret'));
     }
 }
