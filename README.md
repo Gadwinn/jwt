@@ -46,15 +46,15 @@ $jwt = Jwt::encode(
     algorithm: Algorithm::HS256,
 );
 
-// Verify the signature. Pin the expected algorithm to block
-// algorithm-substitution attacks. Returns a decoded Token.
+// Verify the signature against the algorithm you expect.
+// Returns a decoded Token.
 $token = Jwt::verify($jwt, $key, expected: Algorithm::HS256);
 
 $token->getClaim('sub');        // '42'
 $token->getAlgorithm();         // Algorithm::HS256
 ```
 
-> **Always state the algorithm you expect**, either with `expected:` or by binding it to the key (`new Key($secret, algorithm: Algorithm::HS256)`). Without it, the algorithm announced by the token itself is used. As safety nets, `none` is always rejected, a PEM key is refused as an HMAC secret (the classic RSA-public-key-as-secret forgery), and so is an empty secret.
+> **The expected algorithm is mandatory**: give it with `expected:` or bind it to the key (`new Key($secret, algorithm: Algorithm::HS256)`). `verify()` throws when neither is present, because the algorithm announced by the token itself is never trusted. In addition, `none` is always rejected, a PEM key is refused as an HMAC secret (the classic RSA-public-key-as-secret forgery), and so is an empty secret.
 
 ### RSA — asymmetric sign & verify
 
