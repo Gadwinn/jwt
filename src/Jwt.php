@@ -82,8 +82,12 @@ final class Jwt
     /**
      * Verify a token's signature and return the decoded {@see Token}.
      *
-     * @param Algorithm|null $expected When provided, the token header "alg" must
-     *        match it (mitigates algorithm-substitution attacks).
+     * The expected algorithm is mandatory: the token header "alg" must match
+     * it, so a token can never choose how it is verified (algorithm-substitution
+     * attacks).
+     *
+     * @param Algorithm|null $expected The algorithm the token must use; may only
+     *        be omitted when the key itself is bound to an algorithm.
      *
      * @throws \G\Jwt\Exception\JwtException
      */
@@ -92,7 +96,13 @@ final class Jwt
         $parts = self::parser()->parse($jwt);
         // A key bound to an algorithm (e.g. resolved from a JWKS) pins it,
         // so the token header cannot choose another one.
-        $algorithm = self::resolveAlgorithm($parts['header'], $expected ?? $key->algorithm);
+        $expected ??= $key->algorithm;
+
+        if ($expected === null) {
+            throw SignatureVerificationException::algorithmNotSpecified();
+        }
+
+        $algorithm = self::resolveAlgorithm($parts['header'], $expected);
 
         $signer = self::signerFactory()->create($algorithm);
 
@@ -142,7 +152,7 @@ final class Jwt
      *
      * @throws SignatureVerificationException
      */
-    private static function resolveAlgorithm(array $header, ?Algorithm $expected): Algorithm
+    private static function resolveAlgorithm(array $header, Algorithm $expected): Algorithm
     {
         $raw = isset($header['alg']) && is_string($header['alg']) ? $header['alg'] : '';
         $algorithm = Algorithm::tryFromString($raw);
@@ -155,7 +165,7 @@ final class Jwt
             throw SignatureVerificationException::algorithmNoneDisallowed();
         }
 
-        if ($expected !== null && $algorithm !== $expected) {
+        if ($algorithm !== $expected) {
             throw SignatureVerificationException::algorithmMismatch($expected->value, $algorithm->value);
         }
 
