@@ -226,3 +226,7 @@ All library exceptions extend `G\Jwt\Exception\JwtException`, so a single catch 
 | `KeyException`                  | invalid key material, missing JWK component, or `kid` not found     |
 | `EncodingException`             | invalid Base64url / JSON during encode or decode                    |
 | `TransportException`            | JWKS HTTP request failed or returned a non-success status           |
+
+## License
+
+MIT, see [LICENSE](LICENSE).
