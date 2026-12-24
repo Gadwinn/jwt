@@ -25,7 +25,12 @@ interface VerifierInterface
      *
      * @throws \G\Jwt\Exception\KeyException When the key is not suitable for the algorithm.
      */
-    public function verify(string $data, string $signature, Algorithm $algorithm, Key $key): bool;
+    public function verify(
+        string $data,
+        string $signature,
+        Algorithm $algorithm,
+        #[\SensitiveParameter] Key $key
+    ): bool;
 
     /**
      * Return the Algorithm case this verifier handles.

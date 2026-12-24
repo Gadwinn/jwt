@@ -19,6 +19,7 @@ use G\Jwt\ValueObject\Key;
 use G\Jwt\ValueObject\Token;
 use Psr\Clock\ClockInterface;
 
+use function array_key_exists;
 use function is_string;
 
 /**
@@ -30,8 +31,9 @@ use function is_string;
  * use G\Jwt\ValueObject\Key;
  * use G\Jwt\Enum\Algorithm;
  *
- * $token   = Jwt::encode(['sub' => '42', 'exp' => time() + 3600], new Key('secret'), Algorithm::HS256);
- * $decoded = Jwt::verify($token, new Key('secret'));
+ * $key     = new Key($secret, algorithm: Algorithm::HS256); // at least 32 random bytes
+ * $token   = Jwt::encode(['sub' => '42', 'exp' => time() + 3600], $key, Algorithm::HS256);
+ * $decoded = Jwt::verify($token, $key);
  *
  * Jwt::validator()
  *     ->requireExpiration()
@@ -64,8 +66,12 @@ final class Jwt
      *
      * @throws \G\Jwt\Exception\JwtException
      */
-    public static function encode(array $payload, Key $key, Algorithm $algorithm, array $header = []): string
-    {
+    public static function encode(
+        array $payload,
+        #[\SensitiveParameter] Key $key,
+        Algorithm $algorithm,
+        array $header = []
+    ): string {
         return self::encoder()->encode($payload, $key, $algorithm, $header);
     }
 
@@ -74,7 +80,7 @@ final class Jwt
      *
      * @throws \G\Jwt\Exception\JwtException
      */
-    public static function decode(string $jwt): Token
+    public static function decode(#[\SensitiveParameter] string $jwt): Token
     {
         return self::decoder()->decode($jwt);
     }
@@ -91,11 +97,18 @@ final class Jwt
      *
      * @throws \G\Jwt\Exception\JwtException
      */
-    public static function verify(string $jwt, Key $key, ?Algorithm $expected = null): Token
-    {
-        $parts = self::parser()->parse($jwt);
+    public static function verify(
+        #[\SensitiveParameter] string $jwt,
+        #[\SensitiveParameter] Key $key,
+        ?Algorithm $expected = null
+    ): Token {
         // A key bound to an algorithm (e.g. resolved from a JWKS) pins it,
-        // so the token header cannot choose another one.
+        // so neither the token header nor the caller can choose another one.
+        if ($expected !== null && $key->algorithm !== null && $key->algorithm !== $expected) {
+            throw SignatureVerificationException::keyAlgorithmMismatch($expected->value, $key->algorithm->value);
+        }
+
+        $parts = self::parser()->parse($jwt);
         $expected ??= $key->algorithm;
 
         if ($expected === null) {
@@ -104,6 +117,10 @@ final class Jwt
 
         $algorithm = self::resolveAlgorithm($parts['header'], $expected);
 
+        // RFC 7515 §4.1.11: a token whose critical extensions are not understood is invalid
+        if (array_key_exists('crit', $parts['header'])) {
+            throw SignatureVerificationException::criticalHeaderNotSupported();
+        }
         $signer = self::signerFactory()->create($algorithm);
 
         if (!$signer->verify($parts['signingInput'], $parts['signature'], $algorithm, $key)) {
@@ -174,7 +191,7 @@ final class Jwt
 
     private static function encoder(): EncoderInterface
     {
-        return self::$encoder ??= new Encoder(self::signerFactory());
+        return self::$encoder ?? new Encoder(self::signerFactory());
     }
 
     private static function decoder(): DecoderInterface

@@ -9,9 +9,12 @@ use G\Jwt\Exception\KeyException;
 use G\Jwt\Exception\SignatureVerificationException;
 use G\Jwt\ValueObject\Key;
 
+use function hash;
 use function hash_equals;
 use function hash_hmac;
+use function sprintf;
 use function str_contains;
+use function strlen;
 
 /**
  * HMAC signer/verifier (HS256, HS384, HS512).
@@ -23,7 +26,7 @@ final readonly class HmacSigner extends AbstractSigner
 {
     private const PEM_MARKER = '-----BEGIN';
 
-    public function sign(string $data, Algorithm $algorithm, Key $key): string
+    public function sign(string $data, Algorithm $algorithm, #[\SensitiveParameter] Key $key): string
     {
         $this->guardAlgorithm($algorithm);
         $this->guardSecret($key->material);
@@ -31,7 +34,7 @@ final readonly class HmacSigner extends AbstractSigner
         return hash_hmac($this->hashAlgorithm(), $data, $key->material, true);
     }
 
-    public function verify(string $data, string $signature, Algorithm $algorithm, Key $key): bool
+    public function verify(string $data, string $signature, Algorithm $algorithm, #[\SensitiveParameter] Key $key): bool
     {
         $expected = $this->sign($data, $algorithm, $key);
 
@@ -39,18 +42,24 @@ final readonly class HmacSigner extends AbstractSigner
     }
 
     /**
-     * Refuses an empty secret, and a PEM key used as a secret: a public key
-     * is not secret, so accepting it would let anyone forge HMAC tokens
-     * (algorithm confusion attack on a verifier expecting RSA tokens).
+     * Refuses a secret shorter than the hash (RFC 7518 §3.2, a short one is found offline from
+     * a single token), and a PEM key used as a secret: a public key is not secret, so accepting
+     * it would let anyone forge HMAC tokens (algorithm confusion attack on a verifier expecting
+     * RSA tokens).
      *
      * @throws KeyException
      */
-    private function guardSecret(string $secret): void
+    private function guardSecret(#[\SensitiveParameter] string $secret): void
     {
-        if ($secret === '') {
-            throw KeyException::invalidSecret('the secret is empty.');
-        }
+        $minimum = strlen(hash($this->hashAlgorithm(), '', true));
 
+        if (strlen($secret) < $minimum) {
+            throw KeyException::invalidSecret(sprintf(
+                '%s requires at least %d bytes, e.g. random_bytes(%2$d).',
+                $this->algorithm->value,
+                $minimum,
+            ));
+        }
         if (str_contains($secret, self::PEM_MARKER)) {
             throw KeyException::invalidSecret('a PEM key cannot be used as an HMAC secret.');
         }

@@ -10,6 +10,7 @@ use G\Jwt\Exception\ClaimValidationException;
 use G\Jwt\ValueObject\Token;
 use Psr\Clock\ClockInterface;
 
+use function floor;
 use function in_array;
 use function is_float;
 use function is_int;
@@ -18,9 +19,9 @@ use function is_string;
 /**
  * Fluent validator for the registered JWT claims (RFC 7519 § 4.1).
  *
- * Only the constraints that are explicitly enabled are checked; an enabled
- * time-based or identity constraint whose claim is absent is treated as a
- * validation failure.
+ * "exp" and "nbf" are checked whenever the token carries them; every other claim is
+ * checked only when its constraint is enabled. An enabled constraint whose claim is
+ * absent is a validation failure.
  */
 final class ClaimValidator implements TokenValidatorInterface
 {
@@ -40,7 +41,8 @@ final class ClaimValidator implements TokenValidatorInterface
     private int $expirationLeeway = self::NO_LEEWAY;
 
     private bool $checkNotBefore = false;
-    private int $notBeforeLeeway = self::NO_LEEWAY;
+    /** Null: the leeway of the expiration, both being about the same clock skew */
+    private ?int $notBeforeLeeway = null;
 
     private bool $checkIssuedAt = false;
     private int $issuedAtLeeway = self::NO_LEEWAY;
@@ -79,7 +81,7 @@ final class ClaimValidator implements TokenValidatorInterface
     public function requireNotBefore(?int $leewaySeconds = null): static
     {
         $this->checkNotBefore = true;
-        $this->notBeforeLeeway = $leewaySeconds ?? self::NO_LEEWAY;
+        $this->notBeforeLeeway = $leewaySeconds;
 
         return $this;
     }
@@ -129,7 +131,7 @@ final class ClaimValidator implements TokenValidatorInterface
 
     private function validateExpiration(Token $token, int $now): void
     {
-        if (!$this->checkExpiration) {
+        if (!$this->checkExpiration && !$token->hasClaim(self::CLAIM_EXP)) {
             return;
         }
 
@@ -143,13 +145,14 @@ final class ClaimValidator implements TokenValidatorInterface
 
     private function validateNotBefore(Token $token, int $now): void
     {
-        if (!$this->checkNotBefore) {
+        if (!$this->checkNotBefore && !$token->hasClaim(self::CLAIM_NBF)) {
             return;
         }
 
         $nbf = $this->timestampClaim($token, self::CLAIM_NBF);
 
-        if ($now + $this->notBeforeLeeway < $nbf) {
+        // The clock has no fraction of a second: a token of this very second is valid
+        if ($now + ($this->notBeforeLeeway ?? $this->expirationLeeway) < floor($nbf)) {
             throw ClaimValidationException::tokenNotYetValid($nbf, $now);
         }
     }
@@ -162,7 +165,7 @@ final class ClaimValidator implements TokenValidatorInterface
 
         $iat = $this->timestampClaim($token, self::CLAIM_IAT);
 
-        if ($iat > $now + $this->issuedAtLeeway) {
+        if (floor($iat) > $now + $this->issuedAtLeeway) {
             throw ClaimValidationException::issuedAtInFuture($iat, $now);
         }
     }
@@ -238,18 +241,22 @@ final class ClaimValidator implements TokenValidatorInterface
     }
 
     /**
-     * Read a NumericDate claim as an integer timestamp.
+     * Read a NumericDate claim. A huge float must not be cast to int: the result is undefined.
      *
      * @throws ClaimValidationException When the claim is absent or not numeric.
      */
-    private function timestampClaim(Token $token, string $claim): int
+    private function timestampClaim(Token $token, string $claim): int|float
     {
-        $value = $token->getClaim($claim);
-
-        if (!is_int($value) && !is_float($value)) {
+        if (!$token->hasClaim($claim)) {
             throw ClaimValidationException::missingClaim($claim);
         }
 
-        return (int) $value;
+        $value = $token->getClaim($claim);
+
+        if (!is_int($value) && !is_float($value)) {
+            throw ClaimValidationException::invalidDate($claim);
+        }
+
+        return $value;
     }
 }

@@ -26,6 +26,9 @@ readonly class Jwks
     /**
      * Create a Jwks from a raw JWKS array (typically fetched from an OIDC endpoint).
      *
+     * Keys of an unknown type or algorithm are ignored (RFC 7517 §5): an issuer adding a new
+     * kind of key must not break the verification with the others.
+     *
      * @param array<string, mixed> $data The raw JWKS associative array.
      * @return self
      *
@@ -48,7 +51,11 @@ readonly class Jwks
             }
 
             /** @var array<string, mixed> $rawJwk */
-            $keys[] = Jwk::fromArray($rawJwk);
+            try {
+                $keys[] = Jwk::fromArray($rawJwk);
+            } catch (KeyException) {
+                continue;
+            }
         }
 
         return new self($keys);
@@ -71,7 +78,7 @@ readonly class Jwks
     }
 
     /**
-     * Return only keys intended for signing ("use" = "sig").
+     * Return only keys intended for signing ("use" = "sig", "key_ops" allowing "verify").
      *
      * @return list<Jwk>
      */

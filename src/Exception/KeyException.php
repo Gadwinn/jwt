@@ -35,7 +35,25 @@ final class KeyException extends JwtException
     {
         return new self(sprintf(
             'Unsupported JWK key type "%s".',
-            $keyType
+            self::printable($keyType)
+        ));
+    }
+
+    public static function unsupportedAlgorithm(string $algorithm): self
+    {
+        return new self(sprintf(
+            'Unsupported JWK algorithm "%s".',
+            self::printable($algorithm)
+        ));
+    }
+
+    public static function invalidLength(string $component, int $expected, int $actual): self
+    {
+        return new self(sprintf(
+            'The %s must be %d raw bytes long (not PEM), %d given.',
+            $component,
+            $expected,
+            $actual,
         ));
     }
 
@@ -82,6 +100,6 @@ final class KeyException extends JwtException
     {
         return new self($kid === null
             ? 'No usable signing key was found in the JWK Set.'
-            : sprintf('No key matching "kid" = "%s" was found in the JWK Set.', $kid));
+            : sprintf('No key matching "kid" = "%s" was found in the JWK Set.', self::printable($kid)));
     }
 }

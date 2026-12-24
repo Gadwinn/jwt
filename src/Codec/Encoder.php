@@ -25,8 +25,12 @@ final readonly class Encoder implements EncoderInterface
     {
     }
 
-    public function encode(array $payload, Key $key, Algorithm $algorithm, array $header = []): string
-    {
+    public function encode(
+        array $payload,
+        #[\SensitiveParameter] Key $key,
+        Algorithm $algorithm,
+        array $header = []
+    ): string {
         $signer = $this->signerFactory->create($algorithm);
 
         $header = array_merge(['typ' => self::TYPE], $header, ['alg' => $algorithm->value]);
