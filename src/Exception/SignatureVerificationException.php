@@ -40,8 +40,22 @@ final class SignatureVerificationException extends JwtException
     {
         return new self(sprintf(
             'The algorithm "%s" declared in the token header is not supported.',
-            $algorithm
+            self::printable($algorithm)
         ));
+    }
+
+    public static function keyAlgorithmMismatch(string $expected, string $bound): self
+    {
+        return new self(sprintf(
+            'Algorithm mismatch: "%s" is expected but the key is bound to "%s".',
+            $expected,
+            $bound,
+        ));
+    }
+
+    public static function criticalHeaderNotSupported(): self
+    {
+        return new self('The token has a "crit" header: it relies on extensions that this library does not process.');
     }
 
     public static function algorithmNoneDisallowed(): self

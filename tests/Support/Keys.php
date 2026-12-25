@@ -17,6 +17,26 @@ use G\Jwt\ValueObject\Key;
  */
 final class Keys
 {
+    /** 64 bytes, enough for HS512 */
+    public const SECRET = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    public const OTHER_SECRET = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+
+    public const WEAK_RSA_PUBLIC = <<<'PEM'
+        -----BEGIN PUBLIC KEY-----
+        MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC8ccqJcq+1idqDZBmM7MhBkIvT
+        NNrbG4EPqB31bhWQABu/sq5daFjW5FBJH7XOa2YZul5KCAsbK/P84yZkk/eveShL
+        fMS6VYavDKEXQcGoVH4IYcT6HrEbkt79eEa0ffUhxFIz/zFQf2CrGmcEq69U4qU7
+        8zuTFThSuMdmUqHzoQIDAQAB
+        -----END PUBLIC KEY-----
+        PEM;
+
+    public const EC_PUBLIC = <<<'PEM'
+        -----BEGIN PUBLIC KEY-----
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAETCrvnNK9BCXPqrIT2KJnG+kRmNtR
+        gr8DJG2ZDelfQwyMC50fRTKHXjdwZtfmp4aWQxqN9oqiiU7XLdUef3a0Dw==
+        -----END PUBLIC KEY-----
+        PEM;
+
     private const RSA_PRIVATE = <<<'PEM'
         -----BEGIN PRIVATE KEY-----
         MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCk5Jr8zoAIwFUO

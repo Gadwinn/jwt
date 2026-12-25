@@ -13,7 +13,8 @@ use G\Jwt\Enum\Algorithm;
  * (HMAC) and asymmetric key pairs (RSA, EdDSA):
  *
  *  - HMAC:      $material = the shared secret string, $private = null.
- *  - RSA/EdDSA: $material = PEM-encoded public key, $private = optional PEM private key.
+ *  - RSA:       $material = PEM public key, $private = optional PEM private key.
+ *  - EdDSA:     $material = raw 32-byte public key, $private = optional raw 64-byte secret key.
  *
  * The value object performs no cryptographic validation — it is a typed
  * envelope that callers pass to Signer / Verifier implementations.
@@ -22,16 +23,31 @@ readonly class Key
 {
     /**
      * @param string $material The key material:
-     *   - For symmetric algorithms: the raw secret string.
-     *   - For asymmetric algorithms: the PEM-encoded public key.
-     * @param string|null $private The PEM-encoded private key (asymmetric only).
+     *   - For symmetric algorithms: the raw secret, at least as long as the hash
+     *     (32 bytes for HS256, 48 for HS384, 64 for HS512).
+     *   - For RSA: the PEM-encoded public key; for EdDSA: the raw public key.
+     * @param string|null $private The private key, in the same format (asymmetric only).
      * @param Algorithm|null $algorithm Optional hint about which algorithm this key is intended for.
      */
     public function __construct(
-        public string $material,
-        public ?string $private = null,
+        #[\SensitiveParameter] public string $material,
+        #[\SensitiveParameter] public ?string $private = null,
         public ?Algorithm $algorithm = null,
     ) {
+    }
+
+    /**
+     * Keeps the key out of var_dump(), print_r() and error pages.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'material' => '***',
+            'private' => $this->private === null ? null : '***',
+            'algorithm' => $this->algorithm,
+        ];
     }
 
     /**

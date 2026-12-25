@@ -41,13 +41,16 @@ final class Base64Url
     /**
      * Decode a Base64url string back to raw bytes.
      *
+     * Only the canonical form is accepted: with padding, spaces or stray final bits,
+     * several strings would stand for one token and defeat a denylist of tokens.
+     *
      * @throws EncodingException When the input is not valid Base64url.
      */
     public static function decode(string $data, string $context = 'segment'): string
     {
         $decoded = base64_decode(strtr($data, self::URL_SAFE, self::STANDARD), true);
 
-        if ($decoded === false) {
+        if ($decoded === false || self::encode($decoded) !== $data) {
             throw EncodingException::invalidBase64($context);
         }
 

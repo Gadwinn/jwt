@@ -20,7 +20,8 @@ interface HttpClientInterface
      *
      * @param string $url The full URL to fetch.
      * @param array<string, scalar|null> $options Optional request configuration:
-     *   - 'timeout'        (int)    Connection timeout in seconds (default: 30).
+     *   - 'timeout'        (int)    Total time allowed, in seconds (default: 5).
+     *   - 'max_bytes'      (int)    Maximum size of the body (default: 1 MiB).
      *   - 'user_agent'     (string) User-Agent header value.
      *   - 'follow_location' (bool)  Whether to follow redirects (default: true).
      *   - 'max_redirects'   (int)   Maximum number of redirects to follow (default: 3).

@@ -148,4 +148,86 @@ final class ClaimValidatorTest extends TestCase
 
         $this->validator()->requireExpiration()->validate($this->token(['exp' => self::NOW]));
     }
+
+    public function testExpiryAndNotBeforeAreCheckedWithoutBeingRequired(): void
+    {
+        $this->validator()->validate($this->token(['exp' => self::NOW + 1, 'nbf' => self::NOW]));
+
+        foreach ([['exp' => self::NOW], ['nbf' => self::NOW + 1], ['exp' => 'tomorrow'], ['exp' => null]] as $payload) {
+            try {
+                $this->validator()->validate($this->token($payload));
+                self::fail('Accepted: ' . json_encode($payload));
+            } catch (ClaimValidationException $e) {
+                self::assertNotSame('', $e->getMessage());
+            }
+        }
+    }
+
+    public function testHugeDatesDoNotOverflow(): void
+    {
+        $this->validator()->requireExpiration(30)->validate($this->token(['exp' => 1e300]));
+        $this->validator()->requireExpiration(30)->validate($this->token(['exp' => PHP_INT_MAX]));
+
+        $this->expectException(ClaimValidationException::class);
+
+        $this->validator()->requireNotBefore()->validate($this->token(['nbf' => 1e300]));
+    }
+
+    public function testLeewayWidensNotBeforeAndIssuedAtUpToTheSecond(): void
+    {
+        $refused = 0;
+        foreach (['nbf' => 'requireNotBefore', 'iat' => 'requireIssuedAt'] as $claim => $method) {
+            $this->validator()->$method()->validate($this->token([$claim => self::NOW]));
+            $this->validator()->$method(30)->validate($this->token([$claim => self::NOW + 30]));
+
+            try {
+                $this->validator()->$method(30)->validate($this->token([$claim => self::NOW + 31]));
+            } catch (ClaimValidationException) {
+                $refused++;
+            }
+        }
+
+        self::assertSame(2, $refused);
+    }
+
+    public function testEveryRequiredClaimMustBePresent(): void
+    {
+        $validators = [
+            'exp' => $this->validator()->requireExpiration(),
+            'nbf' => $this->validator()->requireNotBefore(),
+            'iat' => $this->validator()->requireIssuedAt(),
+            'iss' => $this->validator()->requireIssuer('i'),
+            'aud' => $this->validator()->requireAudience('a'),
+            'sub' => $this->validator()->requireSubject('s'),
+            'jti' => $this->validator()->requireJwtId('j'),
+        ];
+
+        foreach ($validators as $claim => $validator) {
+            try {
+                $validator->validate($this->token(['other' => 1]));
+                self::fail('Accepted without ' . $claim);
+            } catch (ClaimValidationException $exception) {
+                self::assertNotSame('', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testDatesWithAFractionOfASecond(): void
+    {
+        $this->validator()->requireNotBefore()->requireIssuedAt()
+            ->validate($this->token(['nbf' => self::NOW + 0.9, 'iat' => self::NOW + 0.9]));
+
+        $this->expectException(ClaimValidationException::class);
+        $this->validator()->requireIssuedAt()->validate($this->token(['iat' => self::NOW + 1.0]));
+    }
+
+    public function testNotBeforeSharesTheLeewayOfTheExpiration(): void
+    {
+        $claims = ['exp' => self::NOW + 60, 'nbf' => self::NOW + 30];
+        $this->validator()->requireExpiration(30)->validate($this->token($claims));
+        $this->validator()->requireExpiration(30)->requireNotBefore()->validate($this->token($claims));
+
+        $this->expectException(ClaimValidationException::class);
+        $this->validator()->requireExpiration(30)->requireNotBefore(0)->validate($this->token($claims));
+    }
 }
