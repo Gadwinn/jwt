@@ -15,9 +15,9 @@ A lightweight, framework-agnostic JWT library for signing, verifying and validat
 
 | Family | Algorithms                | Key material                          |
 |--------|---------------------------|---------------------------------------|
-| HMAC   | `HS256` `HS384` `HS512`   | shared secret string                  |
-| RSA    | `RS256` `RS384` `RS512`   | PEM public key (+ PEM private to sign)|
-| EdDSA  | `EdDSA` (Ed25519)         | raw/PEM key pair                      |
+| HMAC   | `HS256` `HS384` `HS512`   | shared secret, at least 32 / 48 / 64 bytes |
+| RSA    | `RS256` `RS384` `RS512`   | PEM public key (+ PEM private to sign), at least 2048 bits |
+| EdDSA  | `EdDSA` (Ed25519)         | raw key pair of libsodium (no PEM)    |
 
 > `PS*`, `ES*` and `none` are defined in the `Algorithm` enum but intentionally **not** accepted by the signer/verifier. `none` is always rejected.
 
@@ -38,7 +38,9 @@ use G\Jwt\Jwt;
 use G\Jwt\Enum\Algorithm;
 use G\Jwt\ValueObject\Key;
 
-$key = new Key('a-very-long-shared-secret');
+// At least as many random bytes as the hash: 32 for HS256, 48 for HS384, 64 for HS512
+// (generate once with bin2hex(random_bytes(32)), then keep it out of the code).
+$key = new Key(hex2bin($_ENV['JWT_SECRET']));
 
 $jwt = Jwt::encode(
     payload: ['sub' => '42', 'iat' => time(), 'exp' => time() + 3600],
@@ -54,7 +56,7 @@ $token->getClaim('sub');        // '42'
 $token->getAlgorithm();         // Algorithm::HS256
 ```
 
-> **The expected algorithm is mandatory**: give it with `expected:` or bind it to the key (`new Key($secret, algorithm: Algorithm::HS256)`). `verify()` throws when neither is present, because the algorithm announced by the token itself is never trusted. In addition, `none` is always rejected, a PEM key is refused as an HMAC secret (the classic RSA-public-key-as-secret forgery), and so is an empty secret.
+> **The expected algorithm is mandatory**: give it with `expected:` or bind it to the key (`new Key($secret, algorithm: Algorithm::HS256)`). `verify()` throws when neither is present, because the algorithm announced by the token itself is never trusted. In addition, `none` is always rejected, a PEM key is refused as an HMAC secret (the classic RSA-public-key-as-secret forgery), and so is a secret shorter than the hash (RFC 7518). An expected algorithm that contradicts the one bound to the key is an error. A token with a `crit` header is refused, no extension being supported.
 
 ### RSA — asymmetric sign & verify
 
@@ -124,7 +126,7 @@ $token->hasClaim('exp');             // bool
 
 ### Validating claims
 
-`verify()` only checks the signature. Registered-claim validation (RFC 7519 §4.1) is a separate, explicit step via the fluent validator — only the constraints you enable are enforced, and an enabled constraint whose claim is missing fails. A token is refused from the very second of its `exp` (RFC 7519).
+`verify()` only checks the signature. Registered-claim validation (RFC 7519 §4.1) is a separate, explicit step via the fluent validator — `exp` and `nbf` are enforced as soon as the token carries them; the other claims only when you enable their constraint. An enabled constraint whose claim is missing fails, so `requireExpiration()` is what refuses a token without expiry. A token is refused from the very second of its `exp` (RFC 7519).
 
 ```php
 use G\Jwt\Exception\ClaimValidationException;
@@ -134,7 +136,7 @@ $token = Jwt::verify($jwt, $key, Algorithm::HS256);
 try {
     Jwt::validator()
         ->requireExpiration(leewaySeconds: 30)   // exp, with clock skew tolerance
-        ->requireNotBefore()                      // nbf
+        ->requireNotBefore()                      // nbf, with the tolerance of exp unless given one
         ->requireIssuedAt()                       // iat not in the future
         ->requireIssuer('https://issuer.example.com')
         ->requireAudience('https://api.example.com')
@@ -188,7 +190,7 @@ Jwt::validator()
     ->validate($verified);
 ```
 
-A key resolved from a JWKS carries the algorithm declared by the issuer (`alg`), which `verify()` enforces. Unknown `kid` values trigger at most one forced refresh per minute, so forged tokens cannot make every verification download the key set. The default HTTP client only follows `http`/`https` URLs.
+A key resolved from a JWKS carries the algorithm declared by the issuer (`alg`), which `verify()` enforces. Unknown `kid` values trigger at most one forced refresh per minute, so forged tokens cannot make every verification download the key set, and after a failed download the next attempt waits 10 seconds: both protections need the cache. Keys of an unknown type or algorithm are ignored, as are those not meant for signatures. The default HTTP client only follows `http`/`https` URLs, never goes from HTTPS to HTTP, gives up after 5 seconds and refuses a body over 1 MiB.
 
 `JwksClient` is fully constructor-injectable for custom transports or DI:
 

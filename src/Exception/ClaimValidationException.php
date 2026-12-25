@@ -12,19 +12,19 @@ namespace G\Jwt\Exception;
  */
 final class ClaimValidationException extends JwtException
 {
-    public static function tokenExpired(int $expiresAt, int $now): self
+    public static function tokenExpired(int|float $expiresAt, int $now): self
     {
         return new self(sprintf(
-            'The token has expired. Expiration time (%d) is earlier than the current time (%d).',
+            'The token has expired. Expiration time (%s) is not later than the current time (%d).',
             $expiresAt,
             $now,
         ));
     }
 
-    public static function tokenNotYetValid(int $notBefore, int $now): self
+    public static function tokenNotYetValid(int|float $notBefore, int $now): self
     {
         return new self(sprintf(
-            'The token is not yet valid. "nbf" claim (%d) is later than the current time (%d).',
+            'The token is not yet valid. "nbf" claim (%s) is later than the current time (%d).',
             $notBefore,
             $now,
         ));
@@ -35,7 +35,7 @@ final class ClaimValidationException extends JwtException
         return new self(sprintf(
             'Issuer mismatch: expected "%s", got "%s".',
             $expected,
-            $actual,
+            self::printable($actual),
         ));
     }
 
@@ -65,7 +65,7 @@ final class ClaimValidationException extends JwtException
         return new self(sprintf(
             'Subject mismatch: expected "%s", got "%s".',
             $expected,
-            $actual,
+            self::printable($actual),
         ));
     }
 
@@ -79,17 +79,22 @@ final class ClaimValidationException extends JwtException
         return new self(sprintf(
             'JWT ID mismatch: expected "%s", got "%s".',
             $expected,
-            $actual,
+            self::printable($actual),
         ));
     }
 
-    public static function issuedAtInFuture(int $issuedAt, int $now): self
+    public static function issuedAtInFuture(int|float $issuedAt, int $now): self
     {
         return new self(sprintf(
-            'The "iat" claim (%d) is in the future compared to the current time (%d).',
+            'The "iat" claim (%s) is in the future compared to the current time (%d).',
             $issuedAt,
             $now,
         ));
+    }
+
+    public static function invalidDate(string $claim): self
+    {
+        return new self(sprintf('The "%s" claim must be a number of seconds.', $claim));
     }
 
     public static function missingClaim(string $claim): self

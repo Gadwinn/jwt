@@ -18,7 +18,7 @@ final readonly class Decoder implements DecoderInterface
     {
     }
 
-    public function decode(string $jwt): Token
+    public function decode(#[\SensitiveParameter] string $jwt): Token
     {
         $parts = $this->parser->parse($jwt);
 

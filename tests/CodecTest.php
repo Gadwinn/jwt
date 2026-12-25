@@ -12,6 +12,7 @@ use G\Jwt\Enum\Algorithm;
 use G\Jwt\Exception\EncodingException;
 use G\Jwt\Exception\SignatureVerificationException;
 use G\Jwt\Signer\SignerFactory;
+use G\Jwt\Tests\Support\Keys;
 use G\Jwt\ValueObject\Key;
 use PHPUnit\Framework\TestCase;
 
@@ -36,7 +37,7 @@ final class CodecTest extends TestCase
     public function testEncoderDecoderRoundTrip(): void
     {
         $encoder = new Encoder(new SignerFactory());
-        $key = new Key('topsecret');
+        $key = new Key(Keys::SECRET);
 
         $jwt = $encoder->encode(['sub' => '7', 'name' => 'é'], $key, Algorithm::HS256);
         $token = (new Decoder())->decode($jwt);
@@ -52,7 +53,7 @@ final class CodecTest extends TestCase
         $encoder = new Encoder(new SignerFactory());
         $jwt = $encoder->encode(
             [],
-            new Key('s'),
+            new Key(Keys::SECRET),
             Algorithm::HS256,
             ['alg' => 'none', 'kid' => 'my-key'],
         );
@@ -88,5 +89,29 @@ final class CodecTest extends TestCase
 
         $segment = Base64Url::encode('"a string"');
         (new TokenParser())->parse("$segment.$segment.$segment");
+    }
+
+    public function testAnEmptyPayloadIsAnObject(): void
+    {
+        $jwt = (new Encoder(new SignerFactory()))->encode([], new Key(Keys::SECRET), Algorithm::HS256);
+
+        self::assertSame('{}', Base64Url::decode(explode('.', $jwt)[1]));
+    }
+
+    public function testAListIsNotAPayload(): void
+    {
+        $header = Base64Url::encode('{"alg":"HS256"}');
+        foreach (['[]', '[1,2]'] as $payload) {
+            try {
+                (new TokenParser())->parse($header . '.' . Base64Url::encode($payload) . '.');
+                self::fail('Accepted: ' . $payload);
+            } catch (EncodingException $e) {
+                self::assertStringContainsString('JSON object', $e->getMessage());
+            }
+        }
+
+        $this->expectException(EncodingException::class);
+
+        (new Encoder(new SignerFactory()))->encode(['a', 'b'], new Key(Keys::SECRET), Algorithm::HS256);
     }
 }

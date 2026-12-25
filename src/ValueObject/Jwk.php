@@ -18,6 +18,7 @@ use G\Jwt\Exception\KeyException;
 readonly class Jwk
 {
     public const USE_SIGNATURES = 'sig';
+    private const OPERATION_VERIFY = 'verify';
 
     /**
      * @param KeyType $keyType The "kty" (key type) parameter.
@@ -26,13 +27,15 @@ readonly class Jwk
      * @param string|null $keyId The "kid" (key ID) parameter, if present.
      * @param array<string, string> $components The key-specific components
      *   (e.g. "n" and "e" for RSA, "x" for OKP, "crv" for OKP, etc.).
+     * @param list<string>|null $operations The "key_ops" parameter, if present.
      */
     public function __construct(
         public KeyType $keyType,
         public string $use,
         public ?Algorithm $algorithm,
         public ?string $keyId,
-        public array $components,
+        #[\SensitiveParameter] public array $components,
+        public ?array $operations = null,
     ) {
     }
 
@@ -44,7 +47,7 @@ readonly class Jwk
      *
      * @throws \G\Jwt\Exception\KeyException When required fields are missing or invalid.
      */
-    public static function fromArray(array $data): self
+    public static function fromArray(#[\SensitiveParameter] array $data): self
     {
         $kty = isset($data['kty']) && is_string($data['kty']) ? $data['kty'] : '';
         $use = isset($data['use']) && is_string($data['use']) ? $data['use'] : self::USE_SIGNATURES;
@@ -56,21 +59,51 @@ readonly class Jwk
             throw KeyException::unsupportedKeyType($kty);
         }
 
+        // Without this, a key reserved to another algorithm (e.g. RSA-OAEP) would become a key
+        // without restriction
+        $algorithm = $alg !== null ? Algorithm::tryFromString($alg) : null;
+        if ($alg !== null && $algorithm === null) {
+            throw KeyException::unsupportedAlgorithm($alg);
+        }
+
+        $operations = isset($data['key_ops']) && is_array($data['key_ops'])
+            ? array_values(array_filter($data['key_ops'], is_string(...)))
+            : null;
+
         return new self(
             keyType: $keyType,
             use: $use,
-            algorithm: $alg !== null ? Algorithm::tryFromString($alg) : null,
+            algorithm: $algorithm,
             keyId: $kid,
             components: self::extractComponents($data),
+            operations: $operations,
         );
     }
 
     /**
-     * Whether this key is intended for signature operations.
+     * Keeps a private or symmetric key out of var_dump(), print_r() and error pages.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'keyType' => $this->keyType,
+            'use' => $this->use,
+            'algorithm' => $this->algorithm,
+            'keyId' => $this->keyId,
+            'components' => array_fill_keys(array_keys($this->components), '***'),
+            'operations' => $this->operations,
+        ];
+    }
+
+    /**
+     * Whether this key is intended to verify signatures ("use" and "key_ops").
      */
     public function isForSigning(): bool
     {
-        return $this->use === self::USE_SIGNATURES;
+        return $this->use === self::USE_SIGNATURES
+            && ($this->operations === null || in_array(self::OPERATION_VERIFY, $this->operations, true));
     }
 
     /**

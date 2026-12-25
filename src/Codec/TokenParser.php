@@ -31,7 +31,7 @@ final readonly class TokenParser
      *
      * @throws \G\Jwt\Exception\JwtException When the token is structurally invalid.
      */
-    public function parse(string $jwt): array
+    public function parse(#[\SensitiveParameter] string $jwt): array
     {
         $segments = explode(self::SEPARATOR, $jwt);
 

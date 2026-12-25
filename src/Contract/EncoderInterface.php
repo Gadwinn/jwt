@@ -23,5 +23,10 @@ interface EncoderInterface
      *
      * @throws \G\Jwt\Exception\JwtException When encoding or signing fails.
      */
-    public function encode(array $payload, Key $key, Algorithm $algorithm, array $header = []): string;
+    public function encode(
+        array $payload,
+        #[\SensitiveParameter] Key $key,
+        Algorithm $algorithm,
+        array $header = []
+    ): string;
 }

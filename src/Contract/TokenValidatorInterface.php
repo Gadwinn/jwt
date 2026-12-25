@@ -18,8 +18,8 @@ interface TokenValidatorInterface
     /**
      * Validate the registered claims of the given token.
      *
-     * Each callable constraint is invoked only when the corresponding claim
-     * is expected to be validated (i.e. the value is non-null).
+     * "exp" and "nbf" are always checked when the token carries them; the other claims
+     * only when the matching constraint is enabled.
      *
      * @param Token $token The decoded JWT token.
      *
@@ -28,21 +28,21 @@ interface TokenValidatorInterface
     public function validate(Token $token): void;
 
     /**
-     * Constrain the "exp" (expiration time) claim.
+     * Require the "exp" (expiration time) claim.
      *
      * @param int<0,max>|null $leewaySeconds Allowed clock skew in seconds (default: 0).
      */
     public function requireExpiration(?int $leewaySeconds = null): static;
 
     /**
-     * Constrain the "nbf" (not before) claim.
+     * Require the "nbf" (not before) claim.
      *
      * @param int<0,max>|null $leewaySeconds Allowed clock skew in seconds (default: 0).
      */
     public function requireNotBefore(?int $leewaySeconds = null): static;
 
     /**
-     * Constrain the "iat" (issued at) claim.
+     * Require the "iat" (issued at) claim, not in the future.
      *
      * @param int<0,max>|null $leewaySeconds Allowed clock skew in seconds (default: 0).
      */

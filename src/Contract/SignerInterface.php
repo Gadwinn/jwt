@@ -24,7 +24,7 @@ interface SignerInterface
      *
      * @throws \G\Jwt\Exception\KeyException When the key is not suitable for the algorithm.
      */
-    public function sign(string $data, Algorithm $algorithm, Key $key): string;
+    public function sign(string $data, Algorithm $algorithm, #[\SensitiveParameter] Key $key): string;
 
     /**
      * Return the Algorithm case this signer handles.
